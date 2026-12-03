@@ -115,12 +115,6 @@ export function createTerminalService(
       if (terminalIdsBeingDeleted.has(session.id)) {
         return
       }
-      if (session.scopeType === 'directory') {
-        const { id, scopeId, scopeType } = session
-        terminalRepo.delete(id)
-        self.onBroadcast?.({ type: 'terminal-deleted', terminalId: id, scopeId, scopeType })
-        return
-      }
       terminalRepo.markExited(session.id, exitCode)
       const updated = terminalRepo.findById(session.id)
       if (updated) {
@@ -199,18 +193,16 @@ export function createTerminalService(
         if (terminal.status !== 'running' || ptyManager.has(terminal.id)) {
           continue
         }
-        if (terminal.scopeType === 'directory') {
-          terminalRepo.delete(terminal.id)
-        } else {
-          terminalRepo.updatePid(terminal.id, null)
-          terminalRepo.updateStatus(terminal.id, 'disconnected')
-        }
+        terminalRepo.updatePid(terminal.id, null)
+        terminalRepo.updateStatus(terminal.id, 'disconnected')
       }
     },
 
     listTerminals(): TerminalSession[] {
       this.reconcileTerminalStatuses()
-      return terminalRepo.findAll()
+      return terminalRepo.findAll().map(terminal => ({
+        ...terminal, activity: ptyManager.get(terminal.id)?.activity,
+      }))
     },
 
     getTerminal(id: string): TerminalSession {
@@ -375,10 +367,6 @@ export function createTerminalService(
         throw new AppError(TERMINAL_NOT_FOUND, 'Terminal not found')
       }
 
-      if (terminal.scopeType !== 'worktree') {
-        throw new AppError(INVALID_TERMINAL_STATUS, 'Directory terminals cannot be restarted')
-      }
-
       if (!['exited', 'killed', 'disconnected'].includes(terminal.status)) {
         throw new AppError(
           INVALID_TERMINAL_STATUS,
@@ -386,9 +374,7 @@ export function createTerminalService(
         )
       }
 
-      if (!terminal.worktreeId) {
-        throw new AppError(WORKTREE_NOT_FOUND, 'Worktree not found')
-      }
+      if (terminal.scopeType === 'directory') resolveDirectoryScope(terminal.cwd)
       const updated = createRuntime(terminal)
       self.onBroadcast?.({ type: 'terminal-updated', terminal: updated })
       return updated

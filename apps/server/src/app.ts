@@ -1,3 +1,4 @@
+import { createTerminalHistory } from './modules/pty/terminal-history.js'
 import Fastify from 'fastify'
 import { registerExternalTerminalRoutes } from './routes/external-terminal.routes.js'
 import { registerExternalWorkspaceRoutes } from './routes/external-workspace.routes.js'
@@ -42,7 +43,8 @@ export async function buildApp(config: AppConfig) {
   const terminalRepo = createTerminalRepository(db)
 
   // Initialize PTY manager
-  const ptyManager = createPtyManager()
+  const terminalHistory = createTerminalHistory(db)
+  const ptyManager = createPtyManager(terminalHistory)
 
   // Initialize services
   const terminalService = createTerminalService(
@@ -62,8 +64,8 @@ export async function buildApp(config: AppConfig) {
   const fsService = createFsService()
   const authService = createAuthService(config)
 
-  // Directory terminals are ephemeral; worktree terminals are in-process PTY sessions.
-  terminalRepo.deleteDirectorySessions()
+  // Preserve sessions so the browser can restore their layout after a restart.
+  terminalService.reconcileTerminalStatuses()
 
   // Register plugins
   await app.register(cookie)
@@ -132,7 +134,7 @@ export async function buildApp(config: AppConfig) {
   await registerAuthRoutes(app, authService)
   await registerProjectRoutes(app, projectService)
   await registerWorktreeRoutes(app, worktreeService)
-  await registerTerminalRoutes(app, terminalService)
+  await registerTerminalRoutes(app, terminalService, terminalHistory)
   await app.register(async scope => {
     await registerExternalTerminalRoutes(scope, terminalService, ptyManager, projectRepo, worktreeRepo)
     await registerExternalWorkspaceRoutes(scope, projectService, worktreeService, terminalService, worktreeRepo)
@@ -142,6 +144,7 @@ export async function buildApp(config: AppConfig) {
   registerTerminalWebSocket(app, terminalService, ptyManager, authService)
 
   app.addHook('onClose', async () => {
+    await ptyManager.dispose()
     db.close()
   })
 

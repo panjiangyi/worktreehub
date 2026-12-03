@@ -52,18 +52,18 @@ function orderedIds(layout: LayoutItem[]): string[] {
     .map((item) => item.i)
 }
 
-function runningTerminals(terminals: TerminalSession[]): TerminalSession[] {
-  return terminals.filter((terminal) => terminal.status === 'running')
+function restorableTerminals(terminals: TerminalSession[]): TerminalSession[] {
+  return [...terminals]
 }
 
 function newestTerminalFirst(a: TerminalSession, b: TerminalSession): number {
   return (b.lastActiveAt ?? b.updatedAt).localeCompare(a.lastActiveAt ?? a.updatedAt)
 }
 
-function groupRunningTerminalIdsByScope(terminals: TerminalSession[]): Record<string, string[]> {
+function groupTerminalIdsByScope(terminals: TerminalSession[]): Record<string, string[]> {
   const grouped: Record<string, string[]> = {}
 
-  for (const terminal of runningTerminals(terminals).sort(newestTerminalFirst)) {
+  for (const terminal of restorableTerminals(terminals).sort(newestTerminalFirst)) {
     grouped[terminal.scopeId] ??= []
     grouped[terminal.scopeId].push(terminal.id)
   }
@@ -231,9 +231,9 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   },
 
   reconcileWithTerminals: (terminals) => {
-    const visibleTerminals = runningTerminals(terminals).sort(newestTerminalFirst)
+    const visibleTerminals = restorableTerminals(terminals).sort(newestTerminalFirst)
     const visibleTerminalIds = new Set(visibleTerminals.map((terminal) => terminal.id))
-    const visibleIdsByScope = groupRunningTerminalIdsByScope(terminals)
+    const visibleIdsByScope = groupTerminalIdsByScope(terminals)
     const titleMap = Object.fromEntries(
       terminals.map((terminal) => [terminal.id, terminal.title])
     )

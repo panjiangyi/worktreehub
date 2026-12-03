@@ -1,3 +1,4 @@
+import { useTerminalNotifications } from './terminal-notifications.store.js'
 import { create } from 'zustand'
 import type {
   TerminalSession,
@@ -34,13 +35,12 @@ function newestTerminalFirst(a: TerminalSession, b: TerminalSession): number {
 
 function pickFallbackScopeId(terminals: TerminalSession[], removedScopeId: string): string | null {
   const visibleScopeIds = Array.from(new Set(
-    terminals
-      .filter((terminal) => terminal.status === 'running')
+    [...terminals]
+      .filter(terminal => terminal.scopeId !== removedScopeId)
       .sort(newestTerminalFirst)
       .map((terminal) => terminal.scopeId)
   ))
-  const currentIndex = visibleScopeIds.indexOf(removedScopeId)
-  return visibleScopeIds[currentIndex + 1] ?? visibleScopeIds[currentIndex - 1] ?? visibleScopeIds[0] ?? null
+  return visibleScopeIds[0] ?? null
 }
 
 export const useTerminalStore = create<TerminalStore>((set, get) => ({
@@ -54,6 +54,9 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
     try {
       const terminals = await terminalsApi.listTerminals()
       const activeScopeId = useLayoutStore.getState().reconcileWithTerminals(terminals)
+      for (const terminal of terminals) {
+        if (terminal.activity) useTerminalNotifications.getState().add(terminal.id, terminal.title, terminal.activity)
+      }
       set({ terminals, activeScopeId, loading: false })
     } catch (error) {
       set({ error: (error as Error).message, loading: false })
@@ -116,7 +119,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       terminal = await terminalsApi.createDirectoryTerminal({ scopeId })
       set((state) => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
+          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
           : [...state.terminals, terminal],
       }))
     } else {
@@ -135,7 +138,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       const terminal = await terminalsApi.createTerminal(worktreeId, input)
       set((state) => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
+          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
           : [...state.terminals, terminal],
         loading: false,
       }))
@@ -154,18 +157,17 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       await terminalsApi.deleteTerminal(terminalId)
     } catch (error) {
       set({ error: (error as Error).message })
+      return
     }
 
+    useTerminalNotifications.getState().dismiss(terminalId)
     set((state) => ({
       terminals: state.terminals.filter((t) => t.id !== terminalId),
     }))
 
     if (scopeId) {
       useLayoutStore.getState().removePane(scopeId, terminalId)
-      const remaining = get().terminals.filter(
-        (item) => item.scopeId === scopeId && item.status === 'running'
-      )
-      if (remaining.length === 0 && get().activeScopeId === scopeId) {
+      if (!get().terminals.some(item => item.scopeId === scopeId) && get().activeScopeId === scopeId) {
         get().setActiveScope(pickFallbackScopeId(get().terminals, scopeId))
       }
     }
@@ -226,41 +228,27 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
 
   handleTerminalExit: (terminalId, exitCode) => {
     const terminal = get().terminals.find((item) => item.id === terminalId)
-    if (!terminal) {
+    if (!terminal || (terminal.status === 'exited' && terminal.exitCode === exitCode)) {
       return
     }
 
-    if (terminal.scopeType === 'directory') {
-      set((state) => ({
-        terminals: state.terminals.filter((item) => item.id !== terminalId),
-      }))
-      useLayoutStore.getState().removePane(terminal.scopeId, terminalId)
-      const remaining = get().terminals.filter(
-        (item) => item.scopeId === terminal.scopeId && item.status === 'running'
-      )
-      if (remaining.length === 0 && get().activeScopeId === terminal.scopeId) {
-        get().setActiveScope(pickFallbackScopeId(get().terminals, terminal.scopeId))
-      }
-      return
-    }
-
+    useTerminalNotifications.getState().add(terminalId, terminal.title, { state: exitCode === 0 ? 'completed' : 'failed', at: new Date().toISOString(), durationMs: 1000, ...(exitCode === null ? {} : { exitCode }) })
     set((state) => ({
       terminals: state.terminals.map((item) => item.id === terminalId
         ? { ...item, status: 'exited', exitCode }
         : item),
     }))
-    useLayoutStore.getState().removePane(terminal.scopeId, terminalId)
-    const remaining = get().terminals.filter(
-      (item) => item.scopeId === terminal.scopeId && item.status === 'running'
-    )
-    if (remaining.length === 0 && get().activeScopeId === terminal.scopeId) {
-      get().setActiveScope(pickFallbackScopeId(get().terminals, terminal.scopeId))
-    }
   },
 }))
 
 terminalSocket.onMessage((message) => {
   switch (message.type) {
+    case 'activity': {
+      const terminal = useTerminalStore.getState().terminals.find(t => t.id === message.terminalId)
+      useTerminalStore.setState(state => ({ terminals: state.terminals.map(t => t.id === message.terminalId ? { ...t, activity: message.activity } : t) }))
+      useTerminalNotifications.getState().add(message.terminalId, terminal?.title ?? 'Terminal', message.activity)
+      break
+    }
     case 'exit':
       useTerminalStore.getState().handleTerminalExit(message.terminalId, message.exitCode)
       break
@@ -269,7 +257,7 @@ terminalSocket.onMessage((message) => {
       const { terminal } = message
       useTerminalStore.setState(state => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
+          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
           : [...state.terminals, terminal],
       }))
 
@@ -289,9 +277,10 @@ terminalSocket.onMessage((message) => {
       }))
 
       useLayoutStore.getState().removePane(scopeId, terminalId)
+      useTerminalNotifications.getState().dismiss(terminalId)
 
       const remaining = useTerminalStore.getState().terminals.filter(
-        t => t.scopeId === scopeId && t.status === 'running'
+        t => t.scopeId === scopeId
       )
       if (remaining.length === 0 && useTerminalStore.getState().activeScopeId === scopeId) {
         useTerminalStore.getState().setActiveScope(
@@ -303,9 +292,13 @@ terminalSocket.onMessage((message) => {
 
     case 'terminal-updated': {
       const { terminal } = message
+      const previous = useTerminalStore.getState().terminals.find(t => t.id === terminal.id)
+      if (previous?.status === 'running' && terminal.status === 'exited') {
+        useTerminalStore.getState().handleTerminalExit(terminal.id, terminal.exitCode)
+      }
       useTerminalStore.setState(state => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
+          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
           : [...state.terminals, terminal],
       }))
       useLayoutStore.getState().setTerminalTitle(terminal.id, terminal.title)
@@ -313,16 +306,6 @@ terminalSocket.onMessage((message) => {
         useLayoutStore.getState().addPaneForTerminal(terminal.scopeId, terminal.id, terminal.title)
         if (!useTerminalStore.getState().activeScopeId) {
           useTerminalStore.getState().setActiveScope(terminal.scopeId)
-        }
-      } else {
-        useLayoutStore.getState().removePane(terminal.scopeId, terminal.id)
-        const remaining = useTerminalStore.getState().terminals.filter(
-          t => t.scopeId === terminal.scopeId && t.status === 'running'
-        )
-        if (remaining.length === 0 && useTerminalStore.getState().activeScopeId === terminal.scopeId) {
-          useTerminalStore.getState().setActiveScope(
-            pickFallbackScopeId(useTerminalStore.getState().terminals, terminal.scopeId)
-          )
         }
       }
       break

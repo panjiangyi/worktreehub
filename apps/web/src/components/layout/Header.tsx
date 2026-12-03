@@ -162,8 +162,8 @@ export function Header() {
         <DropdownMenu.Trigger asChild>
           <button
             className="app-icon-button flex items-center gap-1.5 px-2 py-1.5 text-xs md:text-sm"
-            aria-label={`Show running terminals (${runningCount})`}
-            title="Show running terminals"
+            aria-label={`Show terminals (${terminals.length})`}
+            title="Show terminals"
           >
             <Terminal className="w-4 h-4" />
             <span className="hidden md:inline">Running:</span>
@@ -178,12 +178,12 @@ export function Header() {
             className="app-panel z-50 w-96 max-w-[calc(100vw-24px)] rounded-lg border p-1 shadow-xl overflow-y-auto max-h-[min(70vh,var(--radix-dropdown-menu-content-available-height))]"
           >
             <DropdownMenu.Label className="px-3 py-2 text-sm font-medium">
-              Running terminals ({runningCount})
+              Terminals ({terminals.length})
             </DropdownMenu.Label>
-            {runningCount === 0 && (
-              <div className="px-3 py-4 text-sm app-muted">No running terminals</div>
+            {terminals.length === 0 && (
+              <div className="px-3 py-4 text-sm app-muted">No terminals</div>
             )}
-            {runningTerminals.map((terminal) => {
+            {terminals.map((terminal) => {
               const project = projects.find((item) => item.id === terminal.projectId)
               const worktree = terminal.projectId
                 ? (worktreesByProjectId[terminal.projectId] ?? []).find((item) => item.id === terminal.worktreeId)
@@ -203,7 +203,7 @@ export function Header() {
                 >
                   <Terminal className="app-success mt-0.5 h-4 w-4 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{terminal.title}</div>
+                    <div className="truncate text-sm font-medium">{terminal.title}{terminal.status !== 'running' ? ' · Needs restart' : ''}</div>
                     <div className="truncate text-xs app-muted">{scopeLabel}</div>
                     <div className="truncate text-xs app-subtle" title={terminal.cwd}>{terminal.cwd}</div>
                   </div>

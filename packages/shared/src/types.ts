@@ -71,7 +71,15 @@ export type TerminalStatus =
 
 export type TerminalScopeType = 'worktree' | 'directory'
 
+export type TerminalActivity = {
+  state: 'running' | 'completed' | 'failed' | 'attention'
+  at: string
+  exitCode?: number
+  durationMs?: number
+}
+
 export type TerminalSession = {
+  activity?: TerminalActivity
   id: string
   projectId: string | null
   worktreeId: string | null
@@ -172,3 +180,15 @@ export type ApiErrorPayload = {
   }
 }
 
+
+export type TerminalHistoryEntry = {
+  id: string
+  terminalId: string
+  createdAt: string
+  updatedAt: string
+  cols: number
+  rows: number
+  truncated: boolean
+}
+
+export type TerminalHistoryContent = TerminalHistoryEntry & { data: string; alternateScreen: boolean }

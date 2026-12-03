@@ -1,3 +1,5 @@
+import { createFileLinkProvider, editorFileUrl } from './terminal-file-links.js'
+import { resolveTerminalFile } from '../../api/terminals.api.js'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -6,7 +8,7 @@ import '@xterm/xterm/css/xterm.css'
 import { isInputEventLoggingEnabled, logInputEvent } from '../../debug/input-event-logger.js'
 import { terminalSocket } from '../../ws/terminal-socket.js'
 import { useThemeStore } from '../../stores/theme.store.js'
-import { openTerminalWebUrl } from './terminal-links.js'
+import { installTerminalMouseHandling } from './terminal-mouse.js'
 import { getCommittedImeInputText } from './ime-input.js'
 import {
   createVoiceInputState,
@@ -447,12 +449,13 @@ export function XtermView({
       theme,
       scrollback: 10000,
       linkHandler: {
-        activate: (_event, uri) => openTerminalWebUrl(uri),
+        // Activation is handled from the actual click, independently of hover.
+        activate: () => {},
       },
     })
 
     const fitAddon = new FitAddon()
-    const webLinksAddon = new WebLinksAddon((_event, uri) => openTerminalWebUrl(uri))
+    const webLinksAddon = new WebLinksAddon(() => {})
 
     term.loadAddon(fitAddon)
     term.loadAddon(webLinksAddon)
@@ -506,6 +509,15 @@ export function XtermView({
         }
       }
     }
+    term.registerLinkProvider(createFileLinkProvider(term))
+    const disposeMouseHandling = installTerminalMouseHandling(term, container, location => {
+      void resolveTerminalFile(terminalId, location.path).then(file => {
+        const editor = localStorage.getItem('worktreehub.editor') === 'cursor' ? 'cursor' : 'vscode'
+        window.location.assign(editorFileUrl(editor, { ...location, path: file.path }))
+      }).catch(error => {
+        window.dispatchEvent(new CustomEvent('worktreehub:error', { detail: (error as Error).message }))
+      })
+    })
     const nativeTouchScrollLayer = createNativeTouchScrollLayer(container, term)
     const sendScroll = (up: boolean, lines: number) => {
       term.scrollLines(up ? -lines : lines)
@@ -1548,6 +1560,7 @@ export function XtermView({
         cancelAnimationFrame(outputWriteFrameId)
       }
       pendingOutput = ''
+      disposeMouseHandling()
       container.removeEventListener('mousedown', handleMouseDownForCopy, true)
       container.removeEventListener('mousemove', handleMouseMoveForCopy, true)
       container.removeEventListener('mouseup', handleMouseUpForCopy, true)

@@ -1,3 +1,7 @@
+import { captureTerminalHistory } from './history-capture.js'
+import type { TerminalHistory } from './terminal-history.js'
+import type { TerminalActivity } from '@worktreehub/shared'
+import { ShellActivityParser } from './shell-activity.js'
 import pty from 'node-pty'
 import headless from '@xterm/headless'
 import type { IPty } from 'node-pty'
@@ -48,10 +52,13 @@ export function buildInteractivePtyEnv(
 
 export type PtyManager = ReturnType<typeof createPtyManager>
 
-export function createPtyManager() {
+export function createPtyManager(historyStore?: TerminalHistory) {
   const sessions = new Map<string, PtyRuntimeSession>()
+  const finishing = new Set<Promise<void>>()
+  let disposed = false
 
-  return {
+  const manager = {
+    onActivity: null as ((terminalId: string, activity: TerminalActivity) => void) | null,
     has(terminalId: string): boolean {
       return sessions.has(terminalId)
     },
@@ -85,8 +92,18 @@ export function createPtyManager() {
         createdAt: new Date().toISOString(),
       }
 
+      if (historyStore) runtime.history = captureTerminalHistory(historyStore, input.terminalId, runtime.screen)
+
+      const activityParser = new ShellActivityParser(activity => {
+        runtime.activity = activity
+        manager.onActivity?.(input.terminalId, activity)
+      })
       ptyProcess.onData((data) => {
-        if (sessions.get(input.terminalId) === runtime) runtime.screen.write(data)
+        activityParser.feed(data)
+        if (sessions.get(input.terminalId) === runtime) {
+          if (runtime.history) runtime.history.write(data)
+          else runtime.screen.write(data)
+        }
         // Live clients get full raw data (DA responses are needed for the current xterm session)
         for (const client of runtime.clients) {
           sendWs(client, {
@@ -126,6 +143,7 @@ export function createPtyManager() {
       const runtime = sessions.get(terminalId)
       if (runtime) {
         sessions.delete(terminalId)
+        runtime.history?.dispose()
         runtime.screen.dispose()
         runtime.pty.kill()
       }
@@ -151,17 +169,38 @@ export function createPtyManager() {
       }
     },
 
+    async dispose(): Promise<void> {
+      disposed = true
+      const runtimes = [...sessions.values()]
+      await Promise.all([...finishing, ...runtimes.map(runtime => runtime.history?.flush())])
+      for (const runtime of runtimes) {
+        runtime.history?.dispose()
+        sessions.delete(runtime.terminalId)
+        runtime.pty.kill()
+        runtime.screen.dispose()
+      }
+    },
+
     onExit(terminalId: string, callback: (exitCode: number) => void): void {
       const runtime = sessions.get(terminalId)
       if (runtime) {
         runtime.pty.onExit(({ exitCode }) => {
+          if (disposed) return
           if (sessions.get(terminalId) === runtime) {
             sessions.delete(terminalId)
-            runtime.screen.dispose()
+            if (runtime.history) {
+              const flush = runtime.history.flush().finally(() => {
+                runtime.history?.dispose()
+                runtime.screen.dispose()
+                finishing.delete(flush)
+              })
+              finishing.add(flush)
+            } else runtime.screen.dispose()
           }
           callback(exitCode)
         })
       }
     },
   }
+  return manager
 }

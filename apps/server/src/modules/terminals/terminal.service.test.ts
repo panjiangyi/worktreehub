@@ -121,7 +121,7 @@ describe('directory terminals', () => {
     db.close()
   })
 
-  it('can create another terminal in the same directory scope and deletes directory sessions on exit', async () => {
+  it('can create another terminal in the same directory scope and retains directory sessions for restart after exit', async () => {
     const { rootPath, db, terminalService, terminalRepo, ptyManager } = await createContext()
     const actualDir = path.join(rootPath, 'workspace')
     await fs.mkdir(actualDir)
@@ -136,8 +136,22 @@ describe('directory terminals', () => {
     ptyManager.emitExit(opened.terminal.id, 0)
     ptyManager.emitExit(second.id, 0)
 
-    expect(terminalService.listTerminals()).toEqual([])
+    expect(terminalService.listTerminals()).toHaveLength(2)
+    expect(terminalService.listTerminals().every(t => t.status === 'exited')).toBe(true)
+    expect(terminalService.restartTerminal(second.id).status).toBe('running')
 
+    db.close()
+  })
+
+  it('preserves directory metadata when a runtime is lost and restarts only on request', async () => {
+    const { rootPath, db, terminalService, ptyManager } = await createContext()
+    const opened = terminalService.openDirectoryTerminal({ cwd: rootPath, title: 'saved directory' }).terminal
+    ptyManager.dropRuntime(opened.id)
+    const restored = terminalService.listTerminals().find(t => t.id === opened.id)
+    expect(restored).toMatchObject({ title: 'saved directory', cwd: rootPath, pid: null, status: 'disconnected' })
+    expect(ptyManager.createdInputs).toHaveLength(1)
+    expect(terminalService.restartTerminal(opened.id)).toMatchObject({ id: opened.id, status: 'running' })
+    expect(ptyManager.createdInputs).toHaveLength(2)
     db.close()
   })
 

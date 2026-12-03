@@ -74,6 +74,11 @@ export function registerTerminalWebSocket(
       sendWs(socket, event)
     }
   }
+  ptyManager.onActivity = (terminalId, activity) => {
+    for (const socket of authService.getAllSockets()) {
+      sendWs(socket, { type: 'activity', terminalId, activity })
+    }
+  }
   app.get('/ws/terminal', { websocket: true }, (ws: WebSocket, request) => {
     const session = authService.requireSession(request)
     authService.attachSocket(session.sessionId, ws)

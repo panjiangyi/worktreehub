@@ -175,6 +175,8 @@ export function createDatabase(databasePath: string): Database.Database {
 
   const db = new Database(databasePath)
   db.pragma('foreign_keys = ON')
+  db.pragma('journal_mode = WAL')
+  db.pragma('synchronous = NORMAL')
 
   const schema = fs.readFileSync(
     new URL('./schema.sql', import.meta.url),

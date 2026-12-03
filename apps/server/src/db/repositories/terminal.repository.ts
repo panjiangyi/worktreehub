@@ -96,7 +96,7 @@ export function createTerminalRepository(db: Database.Database) {
   `)
   const updateTitleStmt = db.prepare('UPDATE terminal_sessions SET title = ?, updated_at = ? WHERE id = ?')
   const updateStatusStmt = db.prepare('UPDATE terminal_sessions SET status = ?, updated_at = ? WHERE id = ?')
-  const updatePidAndStatusStmt = db.prepare('UPDATE terminal_sessions SET pid = ?, status = ?, updated_at = ? WHERE id = ?')
+  const updatePidAndStatusStmt = db.prepare('UPDATE terminal_sessions SET pid = ?, status = ?, exit_code = NULL, updated_at = ? WHERE id = ?')
   const updatePidStmt = db.prepare('UPDATE terminal_sessions SET pid = ?, updated_at = ? WHERE id = ?')
   const markExitedStmt = db.prepare('UPDATE terminal_sessions SET status = ?, exit_code = ?, updated_at = ? WHERE id = ?')
   const markWorktreeRunningAsDisconnectedStmt = db.prepare("UPDATE terminal_sessions SET status = 'disconnected', updated_at = ? WHERE status = 'running' AND scope_type = 'worktree'")

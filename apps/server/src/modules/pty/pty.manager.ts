@@ -1,7 +1,5 @@
 import { captureTerminalHistory } from './history-capture.js'
 import type { TerminalHistory } from './terminal-history.js'
-import type { TerminalActivity } from '@worktreehub/shared'
-import { ShellActivityParser } from './shell-activity.js'
 import pty from 'node-pty'
 import headless from '@xterm/headless'
 import type { IPty } from 'node-pty'
@@ -58,7 +56,6 @@ export function createPtyManager(historyStore?: TerminalHistory) {
   let disposed = false
 
   const manager = {
-    onActivity: null as ((terminalId: string, activity: TerminalActivity) => void) | null,
     has(terminalId: string): boolean {
       return sessions.has(terminalId)
     },
@@ -94,12 +91,13 @@ export function createPtyManager(historyStore?: TerminalHistory) {
 
       if (historyStore) runtime.history = captureTerminalHistory(historyStore, input.terminalId, runtime.screen)
 
-      const activityParser = new ShellActivityParser(activity => {
-        runtime.activity = activity
-        manager.onActivity?.(input.terminalId, activity)
-      })
+      if (input.restoredOutput) {
+        outputBuffer.push(input.restoredOutput)
+        if (runtime.history) runtime.history.write(input.restoredOutput)
+        else runtime.screen.write(input.restoredOutput)
+      }
+
       ptyProcess.onData((data) => {
-        activityParser.feed(data)
         if (sessions.get(input.terminalId) === runtime) {
           if (runtime.history) runtime.history.write(data)
           else runtime.screen.write(data)

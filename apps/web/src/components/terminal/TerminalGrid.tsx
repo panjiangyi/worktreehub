@@ -1,5 +1,3 @@
-import { TerminalTools } from './TerminalTools.js'
-import { TerminalActivityBadge } from './TerminalActivityBadge.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
@@ -96,10 +94,6 @@ export function TerminalGrid() {
   }
   const maximizeState = { maximizedTerminalId, setMaximizedTerminalId, hidden, setHidden, toggleHidden, overrides, setOverrides }
   return <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-    <TerminalTools reveal={id => {
-      setHidden(previous => previous.filter(item => item !== id))
-      window.dispatchEvent(new CustomEvent('worktreehub:reveal-terminal', { detail: id }))
-    }} />
     {isMobile ? <MobileTerminalFocus {...maximizeState} /> : <DesktopTerminalGrid {...maximizeState} />}
   </div>
 }
@@ -267,7 +261,6 @@ function DesktopTerminalGrid({ maximizedTerminalId, setMaximizedTerminalId, hidd
                           onRename={(next) => renameTerminal(item.i, next)}
                         />
                       </div>
-                      <TerminalActivityBadge terminalId={item.i} />
                       <span className="ml-3 flex shrink-0 items-center">
                         <button type="button" className="terminal-pane-control app-icon-button p-1.5" aria-label="Minimize terminal" title="Minimize terminal" onClick={() => toggleHidden(item.i)}><Minus className="w-3.5 h-3.5" /></button>
                         <button
@@ -340,11 +333,6 @@ function MobileTerminalFocus({ maximizedTerminalId, setMaximizedTerminalId, hidd
   useEffect(() => {
     if (activeTerminalId) localStorage.setItem('worktreehub.activeTerminalId', activeTerminalId)
   }, [activeTerminalId])
-  useEffect(() => {
-    const reveal = (event: Event) => setActiveTerminalId((event as CustomEvent<string>).detail)
-    window.addEventListener('worktreehub:reveal-terminal', reveal)
-    return () => window.removeEventListener('worktreehub:reveal-terminal', reveal)
-  }, [])
   const previousLayoutLengthRef = useRef(0)
   const previousScopeIdRef = useRef<string | null>(null)
 
@@ -460,7 +448,6 @@ function MobileTerminalFocus({ maximizedTerminalId, setMaximizedTerminalId, hidd
                 }}
                 onRename={(next) => renameTerminal(item.i, next)}
               />
-              <TerminalActivityBadge terminalId={item.i} />
               <button type="button" aria-label="Minimize terminal" className="app-icon-button p-1" onClick={() => toggleHidden(item.i)}><Minus className="h-3.5 w-3.5" /></button>
               <button
                 type="button"

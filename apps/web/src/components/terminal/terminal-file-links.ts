@@ -24,8 +24,13 @@ export function findFileLocations(text: string) {
   return results
 }
 
-export function editorFileUrl(editor: 'vscode' | 'cursor', file: FileLocation): string {
-  return `${editor}://file${file.path.split('/').map(encodeURIComponent).join('/')}:${file.line}:${file.column}`
+// The reference that gets copied to the clipboard: path plus position, in the
+// `path:line:column` form editors understand. A path without a position is
+// copied as-is.
+export function fileLocationText(file: FileLocation): string {
+  if (file.line > 1 && file.column > 1) return `${file.path}:${file.line}:${file.column}`
+  if (file.line > 1) return `${file.path}:${file.line}`
+  return file.path
 }
 
 export type FileLink = ILink & { fileLocation: FileLocation }

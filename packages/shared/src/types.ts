@@ -71,15 +71,7 @@ export type TerminalStatus =
 
 export type TerminalScopeType = 'worktree' | 'directory'
 
-export type TerminalActivity = {
-  state: 'running' | 'completed' | 'failed' | 'attention'
-  at: string
-  exitCode?: number
-  durationMs?: number
-}
-
 export type TerminalSession = {
-  activity?: TerminalActivity
   id: string
   projectId: string | null
   worktreeId: string | null

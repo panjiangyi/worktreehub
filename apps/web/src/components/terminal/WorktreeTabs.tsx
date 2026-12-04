@@ -1,4 +1,3 @@
-import { useTerminalNotifications } from '../../stores/terminal-notifications.store.js'
 import { useTerminalStore } from '../../stores/terminal.store.js'
 import { useProjectStore } from '../../stores/project.store.js'
 import { projectColorForIndex } from '../../utils/projectColor.js'
@@ -10,8 +9,6 @@ export function WorktreeTabs() {
   const createNewTerminalForScope = useTerminalStore((s) => s.createNewTerminalForScope)
   const closeScopeTerminals = useTerminalStore((s) => s.closeScopeTerminals)
   const terminals = useTerminalStore((s) => s.terminals)
-  const notices = useTerminalNotifications(s => s.notices)
-  const hasAlerts = (scopeId: string) => notices.some(n => terminals.some(t => t.id === n.terminalId && t.scopeId === scopeId))
   const projects = useProjectStore((s) => s.projects)
   const worktreesByProjectId = useProjectStore((s) => s.worktreesByProjectId)
 
@@ -71,7 +68,7 @@ export function WorktreeTabs() {
                   onClick={() => setActiveScope(scopeId)}
                   className="flex items-center gap-2"
                 >
-                  <span className="max-w-[clamp(120px,18vw,260px)]">{displayName}{hasAlerts(scopeId) ? ' •' : ''}</span>
+                  <span className="max-w-[clamp(120px,18vw,260px)]">{displayName}</span>
                   {terminalCount > 0 && (
                     <span className="text-xs app-success shrink-0">{terminalCount}</span>
                   )}
@@ -128,7 +125,7 @@ export function WorktreeTabs() {
                   className="flex items-center gap-2"
                   title={terminal.cwd}
                 >
-                  <span className="max-w-[clamp(120px,18vw,260px)]">{terminal.scopeLabel}{hasAlerts(terminal.scopeId) ? ' •' : ''}</span>
+                  <span className="max-w-[clamp(120px,18vw,260px)]">{terminal.scopeLabel}</span>
                   {terminalCount > 0 && (
                     <span className="text-xs app-success shrink-0">{terminalCount}</span>
                   )}

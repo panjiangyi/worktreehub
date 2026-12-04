@@ -2,11 +2,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Terminal } from '@xterm/xterm'
 import { installTerminalMouseHandling } from './terminal-mouse.js'
 import { openTerminalWebUrl } from './terminal-links.js'
+import type { FileLocation } from './terminal-file-links.js'
 
-vi.mock('./terminal-links.js', () => ({ isSafeWebUrl: () => true, openTerminalWebUrl: vi.fn() }))
+vi.mock('./terminal-links.js', () => ({
+  isSafeWebUrl: (value: string) => /^https?:\/\//.test(value),
+  openTerminalWebUrl: vi.fn(),
+}))
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-function setup(wide = false) {
+type FakeLink = {
+  text: string
+  range: { start: { x: number; y: number }; end: { x: number; y: number } }
+  fileLocation?: FileLocation
+}
+
+const webLink: FakeLink = { text: 'https://example.com', range: { start: { x: 2, y: 11 }, end: { x: 20, y: 12 } } }
+
+function setup(wide = false, links: FakeLink[] = [webLink], onFileClick?: (location: FileLocation) => void) {
   const container = Object.assign(new EventTarget(), { contains: (target: unknown) => target === doc })
   const doc = new EventTarget()
   vi.stubGlobal('document', doc)
@@ -14,9 +26,7 @@ function setup(wide = false) {
     _model: { selectionStart: [3, 0] },
     _handleSingleClick: vi.fn(),
   }
-  const provider = { provideLinks: vi.fn((_y, callback) => callback([
-    { text: 'https://example.com', range: { start: { x: 2, y: 11 }, end: { x: 20, y: 12 } } },
-  ])) }
+  const provider = { provideLinks: vi.fn((_y, callback) => callback(links)) }
   const term = {
     cols: 80, rows: 24,
     buffer: { active: { viewportY: 10, getLine: () => ({ getCell: () => ({ getWidth: () => wide ? 0 : 1 }) }) } },
@@ -27,7 +37,7 @@ function setup(wide = false) {
       _linkProviderService: { linkProviders: [provider] },
     },
   }
-  const dispose = installTerminalMouseHandling(term as unknown as Terminal, container as unknown as HTMLElement)
+  const dispose = installTerminalMouseHandling(term as unknown as Terminal, container as unknown as HTMLElement, onFileClick)
   const fire = (target: EventTarget, type: string, x = 27, y = 10, detail = 1) => {
     target.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: y, button: 0, detail }))
   }
@@ -69,6 +79,21 @@ describe('terminal mouse handling', () => {
     fire(doc, 'mouseup', 27, 10, 2)
     fire(container, 'mousedown', 0)
     fire(doc, 'mouseup', 0)
+    expect(openTerminalWebUrl).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('reports a clicked file path so it can be copied instead of opened', () => {
+    const onFileClick = vi.fn()
+    const fileLink: FakeLink = {
+      text: 'src/app.ts',
+      range: { start: { x: 2, y: 11 }, end: { x: 20, y: 12 } },
+      fileLocation: { path: 'src/app.ts', line: 42, column: 7 },
+    }
+    const { container, doc, fire, dispose } = setup(false, [fileLink], onFileClick)
+    fire(container, 'mousedown')
+    fire(doc, 'mouseup')
+    expect(onFileClick).toHaveBeenCalledExactlyOnceWith({ path: 'src/app.ts', line: 42, column: 7 })
     expect(openTerminalWebUrl).not.toHaveBeenCalled()
     dispose()
   })

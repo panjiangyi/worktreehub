@@ -1,3 +1,5 @@
+import { restoredOutput } from '../modules/pty/restored-output.js'
+import type { TerminalHistory } from '../modules/pty/terminal-history.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -66,7 +68,8 @@ export function registerTerminalWebSocket(
   app: FastifyInstance,
   terminalService: TerminalService,
   ptyManager: PtyManager,
-  authService: AuthService
+  authService: AuthService,
+  history?: TerminalHistory
 ) {
   terminalService.onBroadcast = (event) => {
     const sockets = authService.getAllSockets()
@@ -74,18 +77,15 @@ export function registerTerminalWebSocket(
       sendWs(socket, event)
     }
   }
-  ptyManager.onActivity = (terminalId, activity) => {
-    for (const socket of authService.getAllSockets()) {
-      sendWs(socket, { type: 'activity', terminalId, activity })
-    }
-  }
   app.get('/ws/terminal', { websocket: true }, (ws: WebSocket, request) => {
     const session = authService.requireSession(request)
     authService.attachSocket(session.sessionId, ws)
 
     ws.on('message', async (raw) => {
+      let terminalId: string | undefined
       try {
         const message = parseWsMessage(raw.toString())
+        terminalId = 'terminalId' in message ? message.terminalId : undefined
 
         switch (message.type) {
           case 'attach': {
@@ -93,12 +93,16 @@ export function registerTerminalWebSocket(
 
             let runtime = ptyManager.get(message.terminalId) ?? null
             if (!runtime) {
-              try {
-                terminalService.ensureTerminalRuntime(message.terminalId)
-                runtime = ptyManager.get(message.terminalId) ?? null
-              } catch {
-                runtime = null
+              terminalService.reconcileTerminalStatuses()
+              const latest = history?.list(message.terminalId)[0]
+              const saved = latest ? await history?.read(message.terminalId, latest.id) : undefined
+              const replay = saved ? await restoredOutput(saved) : undefined
+              // Another browser may have restored this terminal while we loaded
+              // history. Only one shell is created for simultaneous attaches.
+              if (!ptyManager.has(message.terminalId)) {
+                terminalService.restartTerminal(message.terminalId, replay)
               }
+              runtime = ptyManager.get(message.terminalId) ?? null
             }
 
             if (!runtime) {
@@ -178,6 +182,7 @@ export function registerTerminalWebSocket(
       } catch (error) {
         sendWs(ws, {
           type: 'error',
+          terminalId,
           message: error instanceof Error ? error.message : 'Unknown error',
         })
       }

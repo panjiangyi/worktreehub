@@ -1,6 +1,5 @@
 import type { TerminalHistory } from '../modules/pty/terminal-history.js'
 import { AppError } from '../utils/app-error.js'
-import { resolveTerminalFile } from '../modules/terminals/file-location.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { CreateDirectoryTerminalInput } from '@worktreehub/shared'
@@ -48,12 +47,6 @@ export async function registerTerminalRoutes(
     const content = await history?.read(terminalId, historyId)
     if (!content) throw new AppError('HISTORY_NOT_FOUND', 'Saved terminal history not found', 404)
     return content
-  })
-
-  app.post('/api/terminals/:terminalId/file', async (request) => {
-    const { terminalId } = request.params as { terminalId: string }
-    const { path } = z.object({ path: z.string().min(1).max(4096).refine(value => !value.includes('\0')) }).parse(request.body)
-    return resolveTerminalFile(terminalService.getTerminal(terminalId), path)
   })
 
   app.get('/api/terminals', async () => {

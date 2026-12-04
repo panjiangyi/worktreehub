@@ -1,4 +1,4 @@
-import type { TerminalSession, TerminalActivity } from './types.js'
+import type { TerminalSession } from './types.js'
 
 export type TerminalClientMessage =
   | {
@@ -31,7 +31,6 @@ export type TerminalClientMessage =
     }
 
 export type TerminalServerMessage =
-  | { type: 'activity'; terminalId: string; activity: TerminalActivity }
   | {
       type: 'attached'
       terminalId: string

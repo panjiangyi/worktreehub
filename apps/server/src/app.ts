@@ -141,7 +141,7 @@ export async function buildApp(config: AppConfig) {
   })
   await registerFsRoutes(app, fsService)
   await registerDebugRoutes(app)
-  registerTerminalWebSocket(app, terminalService, ptyManager, authService)
+  registerTerminalWebSocket(app, terminalService, ptyManager, authService, terminalHistory)
 
   app.addHook('onClose', async () => {
     await ptyManager.dispose()

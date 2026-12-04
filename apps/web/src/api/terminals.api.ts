@@ -58,10 +58,6 @@ export async function restartTerminal(terminalId: string): Promise<TerminalSessi
   return apiFetch(`/api/terminals/${terminalId}/restart`, { method: 'POST' })
 }
 
-export async function resolveTerminalFile(terminalId: string, path: string): Promise<{ path: string }> {
-  return apiFetch(`/api/terminals/${terminalId}/file`, { method: 'POST', body: JSON.stringify({ path }) })
-}
-
 export async function listTerminalHistory(terminalId: string): Promise<import('@worktreehub/shared').TerminalHistoryEntry[]> {
   return apiFetch(`/api/terminals/${terminalId}/history`)
 }

@@ -146,7 +146,7 @@ export function createTerminalService(
     return { project, worktree }
   }
 
-  const createRuntime = (session: TerminalSession): TerminalSession => {
+  const createRuntime = (session: TerminalSession, restoredOutput?: string): TerminalSession => {
     let env: Record<string, string>
     if (session.scopeType === 'directory') {
       env = buildDirectoryEnv({
@@ -161,6 +161,7 @@ export function createTerminalService(
 
     const runtime = ptyManager.create({
       terminalId: session.id,
+      restoredOutput,
       launch: 'shell',
       shell: session.shell,
       cwd: session.cwd,
@@ -200,9 +201,7 @@ export function createTerminalService(
 
     listTerminals(): TerminalSession[] {
       this.reconcileTerminalStatuses()
-      return terminalRepo.findAll().map(terminal => ({
-        ...terminal, activity: ptyManager.get(terminal.id)?.activity,
-      }))
+      return terminalRepo.findAll()
     },
 
     getTerminal(id: string): TerminalSession {
@@ -361,7 +360,7 @@ export function createTerminalService(
       self.onBroadcast?.({ type: 'terminal-deleted', terminalId: id, scopeId, scopeType })
     },
 
-    restartTerminal(id: string): TerminalSession {
+    restartTerminal(id: string, restoredOutput?: string): TerminalSession {
       const terminal = terminalRepo.findById(id)
       if (!terminal) {
         throw new AppError(TERMINAL_NOT_FOUND, 'Terminal not found')
@@ -375,7 +374,7 @@ export function createTerminalService(
       }
 
       if (terminal.scopeType === 'directory') resolveDirectoryScope(terminal.cwd)
-      const updated = createRuntime(terminal)
+      const updated = createRuntime(terminal, restoredOutput)
       self.onBroadcast?.({ type: 'terminal-updated', terminal: updated })
       return updated
     },

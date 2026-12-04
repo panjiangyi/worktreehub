@@ -1,5 +1,4 @@
-import { createFileLinkProvider, editorFileUrl } from './terminal-file-links.js'
-import { resolveTerminalFile } from '../../api/terminals.api.js'
+import { createFileLinkProvider, fileLocationText } from './terminal-file-links.js'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -366,6 +365,8 @@ export function XtermView({
   const recentInputTextChunksRef = useRef<RecentInputTextChunk[]>([])
   const recentInputTextTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [voiceDraft, setVoiceDraft] = useState('')
+  const [copiedPath, setCopiedPath] = useState<string | null>(null)
+  const copiedPathTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceStateRef = useRef<VoiceInputState>(createVoiceInputState())
   const voiceFinalizationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceDrainTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -511,12 +512,17 @@ export function XtermView({
     }
     term.registerLinkProvider(createFileLinkProvider(term))
     const disposeMouseHandling = installTerminalMouseHandling(term, container, location => {
-      void resolveTerminalFile(terminalId, location.path).then(file => {
-        const editor = localStorage.getItem('worktreehub.editor') === 'cursor' ? 'cursor' : 'vscode'
-        window.location.assign(editorFileUrl(editor, { ...location, path: file.path }))
-      }).catch(error => {
-        window.dispatchEvent(new CustomEvent('worktreehub:error', { detail: (error as Error).message }))
-      })
+      const text = fileLocationText(location)
+      if (!copyText(text)) {
+        term.write(`\r\n\x1b[31mFailed to copy ${text}\x1b[0m\r\n`)
+        return
+      }
+      setCopiedPath(text)
+      if (copiedPathTimeoutRef.current) clearTimeout(copiedPathTimeoutRef.current)
+      copiedPathTimeoutRef.current = setTimeout(() => {
+        copiedPathTimeoutRef.current = null
+        setCopiedPath(null)
+      }, 2000)
     })
     const nativeTouchScrollLayer = createNativeTouchScrollLayer(container, term)
     const sendScroll = (up: boolean, lines: number) => {
@@ -1499,8 +1505,8 @@ export function XtermView({
         enqueueOutput(`\r\n\x1b[33mTerminal exited with code ${message.exitCode ?? ''}\x1b[0m\r\n`)
       }
 
-      if (message.type === 'error' && message.code === 'PTY_NOT_FOUND') {
-        enqueueOutput('\r\n\x1b[31mTerminal session is no longer available. Reopen or restart the terminal.\x1b[0m\r\n')
+      if (message.type === 'error') {
+        enqueueOutput(`\r\n\x1b[31m${message.message}\x1b[0m\r\n`)
       }
     })
     const unsubscribeReconnect = terminalSocket.onReconnect(() => {
@@ -1550,6 +1556,10 @@ export function XtermView({
       if (cachedSelectionTimeoutId) {
         clearTimeout(cachedSelectionTimeoutId)
       }
+      if (copiedPathTimeoutRef.current) {
+        clearTimeout(copiedPathTimeoutRef.current)
+        copiedPathTimeoutRef.current = null
+      }
       if (initialAttachFrameId != null) {
         cancelAnimationFrame(initialAttachFrameId)
       }
@@ -1584,6 +1594,11 @@ export function XtermView({
       {!onVoiceDraftChange && voiceDraft && (
         <div className="pointer-events-none absolute inset-x-2 top-2 z-10 max-h-24 overflow-hidden border px-2 py-1 text-sm app-panel-strong shadow-sm">
           {voiceDraft}
+        </div>
+      )}
+      {copiedPath && (
+        <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 max-w-[90%] -translate-x-1/2 truncate border px-2 py-1 text-sm app-panel-strong shadow-sm">
+          Copied {copiedPath}
         </div>
       )}
     </div>

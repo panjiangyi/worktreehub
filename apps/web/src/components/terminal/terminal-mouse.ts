@@ -10,7 +10,7 @@ type SelectionService = {
 
 // xterm 5.5 has no public pointer hit-testing API. Keep these version-specific
 // hooks together; providers retain their own URL parsing and wrapped-line logic.
-export function installTerminalMouseHandling(term: Terminal, container: HTMLElement, openFile?: (location: FileLocation) => void) {
+export function installTerminalMouseHandling(term: Terminal, container: HTMLElement, onFileClick?: (location: FileLocation) => void) {
   const core = (term as unknown as { _core: {
     screenElement: HTMLElement
     _mouseService: { getCoords(event: MouseEvent, element: HTMLElement, cols: number, rows: number): Cell | undefined }
@@ -64,7 +64,7 @@ export function installTerminalMouseHandling(term: Terminal, container: HTMLElem
       })
       if (hit) {
         if (isSafeWebUrl(hit.text)) openTerminalWebUrl(hit.text)
-        else if ((hit as FileLink).fileLocation) openFile?.((hit as FileLink).fileLocation)
+        else if ((hit as FileLink).fileLocation) onFileClick?.((hit as FileLink).fileLocation)
         break
       }
     }

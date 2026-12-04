@@ -1,4 +1,3 @@
-import { useTerminalNotifications } from './terminal-notifications.store.js'
 import { create } from 'zustand'
 import type {
   TerminalSession,
@@ -54,9 +53,6 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
     try {
       const terminals = await terminalsApi.listTerminals()
       const activeScopeId = useLayoutStore.getState().reconcileWithTerminals(terminals)
-      for (const terminal of terminals) {
-        if (terminal.activity) useTerminalNotifications.getState().add(terminal.id, terminal.title, terminal.activity)
-      }
       set({ terminals, activeScopeId, loading: false })
     } catch (error) {
       set({ error: (error as Error).message, loading: false })
@@ -119,7 +115,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       terminal = await terminalsApi.createDirectoryTerminal({ scopeId })
       set((state) => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
+          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
           : [...state.terminals, terminal],
       }))
     } else {
@@ -138,7 +134,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       const terminal = await terminalsApi.createTerminal(worktreeId, input)
       set((state) => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
+          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
           : [...state.terminals, terminal],
         loading: false,
       }))
@@ -160,7 +156,6 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       return
     }
 
-    useTerminalNotifications.getState().dismiss(terminalId)
     set((state) => ({
       terminals: state.terminals.filter((t) => t.id !== terminalId),
     }))
@@ -232,7 +227,6 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       return
     }
 
-    useTerminalNotifications.getState().add(terminalId, terminal.title, { state: exitCode === 0 ? 'completed' : 'failed', at: new Date().toISOString(), durationMs: 1000, ...(exitCode === null ? {} : { exitCode }) })
     set((state) => ({
       terminals: state.terminals.map((item) => item.id === terminalId
         ? { ...item, status: 'exited', exitCode }
@@ -243,12 +237,6 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
 
 terminalSocket.onMessage((message) => {
   switch (message.type) {
-    case 'activity': {
-      const terminal = useTerminalStore.getState().terminals.find(t => t.id === message.terminalId)
-      useTerminalStore.setState(state => ({ terminals: state.terminals.map(t => t.id === message.terminalId ? { ...t, activity: message.activity } : t) }))
-      useTerminalNotifications.getState().add(message.terminalId, terminal?.title ?? 'Terminal', message.activity)
-      break
-    }
     case 'exit':
       useTerminalStore.getState().handleTerminalExit(message.terminalId, message.exitCode)
       break
@@ -257,7 +245,7 @@ terminalSocket.onMessage((message) => {
       const { terminal } = message
       useTerminalStore.setState(state => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
+          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
           : [...state.terminals, terminal],
       }))
 
@@ -277,7 +265,6 @@ terminalSocket.onMessage((message) => {
       }))
 
       useLayoutStore.getState().removePane(scopeId, terminalId)
-      useTerminalNotifications.getState().dismiss(terminalId)
 
       const remaining = useTerminalStore.getState().terminals.filter(
         t => t.scopeId === scopeId
@@ -298,7 +285,7 @@ terminalSocket.onMessage((message) => {
       }
       useTerminalStore.setState(state => ({
         terminals: state.terminals.some(t => t.id === terminal.id)
-          ? state.terminals.map(t => t.id === terminal.id ? { ...terminal, activity: terminal.activity ?? t.activity } : t)
+          ? state.terminals.map(t => t.id === terminal.id ? terminal : t)
           : [...state.terminals, terminal],
       }))
       useLayoutStore.getState().setTerminalTitle(terminal.id, terminal.title)

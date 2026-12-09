@@ -1,4 +1,4 @@
-import { Menu, PanelLeftClose, PanelLeftOpen, Terminal, Plus, RefreshCw, Settings, FolderOpen, LogOut, WifiOff } from 'lucide-react'
+import { ListTodo, Menu, PanelLeftClose, PanelLeftOpen, Terminal, Plus, RefreshCw, Settings, FolderOpen, LogOut, WifiOff } from 'lucide-react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useAuthStore } from '../../stores/auth.store.js'
 import { useLayoutStore } from '../../stores/layout.store.js'
@@ -156,6 +156,7 @@ export function Header() {
         Reconnect
       </button>
 
+      <button onClick={() => openDialog('tickets')} className="app-button-secondary flex items-center gap-1 py-1.5" title="Tickets" aria-label="Tickets"><ListTodo className="w-4 h-4" /><span className="hidden md:inline">Tickets</span></button>
       <div className="hidden md:block flex-1" />
 
       <DropdownMenu.Root>

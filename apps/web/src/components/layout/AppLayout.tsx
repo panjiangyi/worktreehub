@@ -1,3 +1,4 @@
+import { TicketsDialog } from '../dialogs/TicketsDialog.js'
 import { Header } from './Header.js'
 import { Sidebar } from '../sidebar/Sidebar.js'
 import { WorktreeTabs } from '../terminal/WorktreeTabs.js'
@@ -48,6 +49,7 @@ export function AppLayout() {
         </div>
       )}
 
+      {activeDialog === 'tickets' && <TicketsDialog />}
       {activeDialog === 'addProject' && <AddProjectDialog />}
       {activeDialog === 'createWorktree' && <CreateWorktreeDialog />}
       {activeDialog === 'editWorktreeAlias' && <EditWorktreeAliasDialog />}

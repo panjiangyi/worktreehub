@@ -251,7 +251,7 @@ export function createWorktreeService(
       }
     },
 
-    async createWorktree(projectId: string, input: CreateWorktreeInput): Promise<Worktree> {
+    async createWorktree(projectId: string, input: CreateWorktreeInput, options?: { skipSetup?: boolean }): Promise<Worktree> {
       const project = projectRepo.findById(projectId)
       if (!project) {
         throw new AppError(PROJECT_NOT_FOUND, 'Project not found')
@@ -301,7 +301,7 @@ export function createWorktreeService(
 
       const result = { ...newWorktree, createdByApp: true, displayName }
 
-      if (project.setupScript) {
+      if (project.setupScript && !options?.skipSetup) {
         try {
           terminalService.createTerminal(result.id, {
             title: 'setup',

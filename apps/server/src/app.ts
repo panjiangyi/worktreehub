@@ -1,5 +1,9 @@
 import { createTerminalHistory } from './modules/pty/terminal-history.js'
 import Fastify from 'fastify'
+import { TicketManager } from './modules/tickets/ticket-manager.js'
+import { LinearTicketProvider } from './modules/tickets/linear-provider.js'
+import { TicketLauncher } from './modules/tickets/ticket-launcher.js'
+import { registerTicketRoutes } from './routes/tickets.routes.js'
 import { registerExternalTerminalRoutes } from './routes/external-terminal.routes.js'
 import { registerExternalWorkspaceRoutes } from './routes/external-workspace.routes.js'
 import cookie from '@fastify/cookie'
@@ -139,6 +143,10 @@ export async function buildApp(config: AppConfig) {
     await registerExternalTerminalRoutes(scope, terminalService, ptyManager, projectRepo, worktreeRepo)
     await registerExternalWorkspaceRoutes(scope, projectService, worktreeService, terminalService, worktreeRepo)
   })
+  const ticketManager = new TicketManager()
+  const linearKey = process.env.WORKTREEHUB_LINEAR_API_KEY?.trim()
+  if (linearKey) ticketManager.register(new LinearTicketProvider(linearKey))
+  await registerTicketRoutes(app, ticketManager, new TicketLauncher(ticketManager, projectRepo, worktreeService, terminalService, db))
   await registerFsRoutes(app, fsService)
   await registerDebugRoutes(app)
   registerTerminalWebSocket(app, terminalService, ptyManager, authService, terminalHistory)

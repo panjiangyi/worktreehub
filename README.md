@@ -204,3 +204,7 @@ worktreehub/
 ## 许可证
 
 MIT
+
+## Ticket Manager
+
+Open **Tickets** in the header to browse assigned open tickets, switch to all accessible tickets, load more, search loaded results, and start Claude Code or Codex in an isolated worktree. Configure a personal read-only Linear API key in the server `.env` (`WORKTREEHUB_LINEAR_API_KEY`) and restart. See [Ticket Manager](docs/ticket-manager.md).

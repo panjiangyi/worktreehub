@@ -146,7 +146,7 @@ export function createTerminalService(
     return { project, worktree }
   }
 
-  const createRuntime = (session: TerminalSession, restoredOutput?: string): TerminalSession => {
+  const createRuntime = (session: TerminalSession, restoredOutput?: string, command?: { file: string; args: string[] }): TerminalSession => {
     let env: Record<string, string>
     if (session.scopeType === 'directory') {
       env = buildDirectoryEnv({
@@ -162,8 +162,7 @@ export function createTerminalService(
     const runtime = ptyManager.create({
       terminalId: session.id,
       restoredOutput,
-      launch: 'shell',
-      shell: session.shell,
+      ...(command ? { launch: 'command' as const, file: command.file, args: command.args } : { launch: 'shell' as const, shell: session.shell }),
       cwd: session.cwd,
       cols: session.cols,
       rows: session.rows,
@@ -175,11 +174,11 @@ export function createTerminalService(
     return terminalRepo.findById(session.id)!
   }
 
-  const createStoredSession = (session: TerminalSession, options?: { initialCommand?: string }) => {
+  const createStoredSession = (session: TerminalSession, options?: { initialCommand?: string; command?: { file: string; args: string[] } }) => {
     terminalRepo.insert(session)
 
-    const created = createRuntime(session)
-    if (options?.initialCommand) {
+    const created = createRuntime(session, undefined, options?.command)
+    if (options?.initialCommand && !options.command) {
       ptyManager.write(created.id, options.initialCommand + '\n')
     }
     return created
@@ -212,7 +211,7 @@ export function createTerminalService(
       return terminal
     },
 
-    createTerminal(worktreeId: string, input: CreateTerminalInput = {}): TerminalSession {
+    createTerminal(worktreeId: string, input: CreateTerminalInput = {}, command?: { file: string; args: string[] }): TerminalSession {
       const worktree = worktreeRepo.findById(worktreeId)
       if (!worktree) {
         throw new AppError(WORKTREE_NOT_FOUND, 'Worktree not found')
@@ -252,7 +251,7 @@ export function createTerminalService(
         updatedAt: now,
       }
 
-      const created = createStoredSession(session, { initialCommand: input.initialCommand })
+      const created = createStoredSession(session, { initialCommand: input.initialCommand, command })
       self.onBroadcast?.({ type: 'terminal-created', terminal: created })
       return created
     },

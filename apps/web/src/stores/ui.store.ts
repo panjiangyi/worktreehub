@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 type DialogType =
+  | 'tickets'
   | 'addProject'
   | 'createWorktree'
   | 'removeWorktree'

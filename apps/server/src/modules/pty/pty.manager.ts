@@ -45,6 +45,7 @@ export function buildInteractivePtyEnv(
   // CLIs, even though this PTY advertises full color support.
   delete env.NO_COLOR
   delete env.WORKTREEHUB_API_TOKEN
+  delete env.WORKTREEHUB_LINEAR_API_KEY
   return env
 }
 

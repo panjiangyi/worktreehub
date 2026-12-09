@@ -48,12 +48,13 @@ export class TicketLauncher {
     try {
       const branch = ticketBranch(ticket)
       await this.worktrees.syncProjectWorktrees(projectId)
-      let worktree = (await this.worktrees.listWorktrees(projectId)).find(item => item.branch === branch)
-      if (worktree?.isArchived || worktree?.isMain) throw new AppError('TICKET_WORKTREE_UNAVAILABLE', 'Ticket worktree is archived or is the primary checkout', 409)
-      if (!worktree) worktree = await this.worktrees.createWorktree(projectId, {
+      const saved = this.db.prepare('SELECT terminal_id, worktree_id FROM ticket_launches WHERE provider = ? AND ticket_id = ? AND project_id = ?').get(ticket.provider, ticket.id, projectId) as { terminal_id: string; worktree_id: string } | undefined
+      const available = await this.worktrees.listWorktrees(projectId)
+      const existing = available.find(item => item.id === saved?.worktree_id) ?? available.find(item => item.branch === branch)
+      if (existing?.isArchived || existing?.isMain || (existing && !existing.createdByApp)) throw new AppError('TICKET_WORKTREE_UNAVAILABLE', 'Ticket worktree is archived, unmanaged or is the primary checkout', 409)
+      const worktree = existing ?? await this.worktrees.createWorktree(projectId, {
         branch, baseRef: project.mainBranch, name: (ticket.identifier + ' ' + ticket.title).slice(0, 200),
       }, { skipSetup: true })
-      const saved = this.db.prepare('SELECT terminal_id, worktree_id FROM ticket_launches WHERE provider = ? AND ticket_id = ? AND project_id = ?').get(ticket.provider, ticket.id, projectId) as { terminal_id: string; worktree_id: string } | undefined
       const title = 'Ticket: ' + ticket.identifier
       const running = this.terminals.listTerminals().find(t => t.worktreeId === worktree.id && t.status === 'running' &&
         ((saved?.worktree_id === worktree.id && saved.terminal_id === t.id) || t.title === title))
